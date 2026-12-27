@@ -221,12 +221,12 @@ export const dataService = {
       return computeFoundingWave(settings, foundingUsed);
     }
 
-    const { count } = await supabase
+    const { data, count } = await supabase
       .from('businesses')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
       .eq('is_founding', true);
 
-    return computeFoundingWave(settings, count ?? 0);
+    return computeFoundingWave(settings, count ?? data?.length ?? 0);
   },
 
   async listBusinesses(): Promise<Business[]> {
