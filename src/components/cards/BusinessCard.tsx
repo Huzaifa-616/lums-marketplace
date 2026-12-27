@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, BadgeCheck, Clock, MapPin } from 'lucide-react';
+import { ArrowUpRight, BadgeCheck, Clock, MapPin, Star } from 'lucide-react';
 import type { Business } from '../../types/marketplace';
 import { StatusBadge } from '../ui/StatusBadge';
 import { ServiceCoverArt } from './ServiceCoverArt';
@@ -53,8 +53,21 @@ export function BusinessCard({ business, compact = false }: BusinessCardProps) {
         )}
 
         {/* Top-left Status Pill */}
-        <div className={`absolute z-20 ${compact ? 'top-2 left-2 sm:top-2.5 sm:left-2.5' : 'top-2.5 left-2.5'}`}>
+        <div
+          className={`absolute z-20 flex items-center gap-1.5 ${
+            compact ? 'top-2 left-2 sm:top-2.5 sm:left-2.5' : 'top-2.5 left-2.5'
+          }`}
+        >
           <StatusBadge status={business.status} size="sm" />
+          {business.is_featured && (
+            <span
+              title="Featured campus business"
+              className="inline-flex items-center gap-0.5 rounded-full border border-amber-500/35 bg-[#09090B]/85 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-300 backdrop-blur-md"
+            >
+              <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" />
+              <span className="hidden sm:inline">Featured</span>
+            </span>
+          )}
         </div>
 
         {/* Top-right Verified LUMS Badge */}

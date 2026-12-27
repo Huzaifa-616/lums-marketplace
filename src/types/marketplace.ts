@@ -2,6 +2,8 @@ export type BusinessArchetype = 'goods' | 'food' | 'service';
 
 export type BusinessStatus = 'open' | 'preorder' | 'paused';
 
+export type ApprovalStatus = 'approved' | 'pending_payment' | 'pending_review' | 'rejected';
+
 export type BusinessCategory =
   | 'Food & Snacks'
   | 'Apparel'
@@ -82,6 +84,43 @@ export interface SellerProfile {
   created_at: string;
 }
 
+export interface AppSettings {
+  id: number;
+  charging_enabled: boolean;
+  auto_charge_after_limit: boolean;
+  founding_free_limit: number;
+  listing_fee_pkr: number;
+  max_listings_per_seller: number;
+  payment_provider: string;
+  payment_account_title: string;
+  payment_account_number: string;
+  payment_iban: string | null;
+  admin_whatsapp: string | null;
+  updated_at: string;
+}
+
+export const DEFAULT_APP_SETTINGS: AppSettings = {
+  id: 1,
+  charging_enabled: false,
+  auto_charge_after_limit: true,
+  founding_free_limit: 25,
+  listing_fee_pkr: 100,
+  max_listings_per_seller: 3,
+  payment_provider: 'SadaPay / NayaPay',
+  payment_account_title: 'Set your name in Admin Panel',
+  payment_account_number: '03XX-XXXXXXX',
+  payment_iban: null,
+  admin_whatsapp: null,
+  updated_at: new Date().toISOString(),
+};
+
+export interface FoundingWaveInfo {
+  settings: AppSettings;
+  foundingUsed: number;
+  freeSlotsRemaining: number;
+  requiresPaymentNow: boolean;
+}
+
 export interface Business {
   id: string;
   owner_id: string;
@@ -96,6 +135,13 @@ export interface Business {
   price_min: number;
   price_label: string;
   status: BusinessStatus;
+  approval_status: ApprovalStatus;
+  is_founding: boolean;
+  payment_amount_pkr: number;
+  payment_proof_path?: string | null;
+  payment_reference?: string | null;
+  payment_submitted_at?: string | null;
+  rejection_reason?: string | null;
   turnaround_time?: string | null;
   fulfillment_modes: string[];
   whatsapp_number?: string | null;
@@ -138,9 +184,30 @@ export type ReportReason =
 export interface ListingReport {
   id: string;
   business_id: string;
+  business_name?: string;
+  business_slug?: string;
+  business_hidden?: boolean;
   reason: ReportReason;
-  note?: string;
+  note?: string | null;
   created_at: string;
+}
+
+export function computeFoundingWave(
+  settings: AppSettings,
+  foundingUsed: number,
+): FoundingWaveInfo {
+  const freeSlotsRemaining = Math.max(0, settings.founding_free_limit - foundingUsed);
+  const requiresPaymentNow =
+    settings.listing_fee_pkr > 0 &&
+    (settings.charging_enabled ||
+      (settings.auto_charge_after_limit && foundingUsed >= settings.founding_free_limit));
+
+  return {
+    settings,
+    foundingUsed,
+    freeSlotsRemaining,
+    requiresPaymentNow,
+  };
 }
 
 // Type-safe detail extractors

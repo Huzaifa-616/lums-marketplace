@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { DEMO_SELLER_PROFILE } from '../data/seedBusinesses';
+import { DEMO_ADMIN_PROFILE, DEMO_SELLER_PROFILE } from '../data/seedBusinesses';
 import { isValidLumsEmail } from '../lib/slug';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { SellerProfile } from '../types/marketplace';
@@ -19,7 +19,9 @@ interface AuthContextValue {
   loading: boolean;
   isDemoMode: boolean;
   signInDemoSeller: (customEmail?: string, fullName?: string) => SellerProfile;
-  sendMagicLink: (email: string, fullName?: string) => Promise<{ message: string }>;
+  signInDemoAdmin: () => SellerProfile;
+  sendEmailOtp: (email: string, fullName?: string) => Promise<{ message: string }>;
+  verifyEmailOtp: (email: string, token: string) => Promise<void>;
   signInWithPassword: (email: string, password: string) => Promise<void>;
   signUpWithPassword: (
     email: string,
@@ -118,21 +120,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const profile: SellerProfile =
       email === DEMO_SELLER_PROFILE.lums_email
         ? DEMO_SELLER_PROFILE
-        : {
-            id: `demo-seller-${email.replace(/[^a-z0-9]/g, '')}`,
-            full_name: fullName?.trim() || email.split('@')[0],
-            lums_email: email,
-            is_verified: true,
-            role: 'seller',
-            created_at: new Date().toISOString(),
-          };
+        : email === DEMO_ADMIN_PROFILE.lums_email
+          ? DEMO_ADMIN_PROFILE
+          : {
+              id: `demo-seller-${email.replace(/[^a-z0-9]/g, '')}`,
+              full_name: fullName?.trim() || email.split('@')[0],
+              lums_email: email,
+              is_verified: true,
+              role: 'seller',
+              created_at: new Date().toISOString(),
+            };
 
     localStorage.setItem(DEMO_AUTH_STORAGE_KEY, JSON.stringify(profile));
     setUser(profile);
     return profile;
   }, []);
 
-  const sendMagicLink = useCallback(
+  const signInDemoAdmin = useCallback(() => {
+    localStorage.setItem(DEMO_AUTH_STORAGE_KEY, JSON.stringify(DEMO_ADMIN_PROFILE));
+    setUser(DEMO_ADMIN_PROFILE);
+    return DEMO_ADMIN_PROFILE;
+  }, []);
+
+  const sendEmailOtp = useCallback(
     async (email: string, fullName?: string) => {
       const normalized = email.trim().toLowerCase();
       if (!isValidLumsEmail(normalized)) {
@@ -149,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error } = await supabase.auth.signInWithOtp({
         email: normalized,
         options: {
+          shouldCreateUser: true,
           emailRedirectTo: `${window.location.origin}/dashboard`,
           data: fullName?.trim() ? { full_name: fullName.trim() } : undefined,
         },
@@ -156,10 +167,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (error) throw new Error(error.message);
       return {
-        message: `Check ${normalized} for your LUMS verification link.`,
+        message: `We sent a 6-digit login code to ${normalized}. Check your LUMS Outlook inbox (and Junk folder).`,
       };
     },
     [signInDemoSeller],
+  );
+
+  const verifyEmailOtp = useCallback(
+    async (email: string, token: string) => {
+      const normalized = email.trim().toLowerCase();
+      const cleanedToken = token.replace(/\s+/g, '');
+      if (!isValidLumsEmail(normalized)) {
+        throw new Error('Seller accounts require a verified @lums.edu.pk email.');
+      }
+      if (!/^\d{6,8}$/.test(cleanedToken)) {
+        throw new Error('Enter the 6-digit verification code from your LUMS email.');
+      }
+
+      if (!supabase) {
+        signInDemoSeller(normalized);
+        return;
+      }
+
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: normalized,
+        token: cleanedToken,
+        type: 'email',
+      });
+
+      if (error) throw new Error(error.message);
+      if (data.user) {
+        const profile = await loadSupabaseProfile(data.user.id, data.user.email);
+        setUser(profile);
+      }
+    },
+    [loadSupabaseProfile, signInDemoSeller],
   );
 
   const signInWithPassword = useCallback(
@@ -226,7 +268,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       isDemoMode: !isSupabaseConfigured,
       signInDemoSeller,
-      sendMagicLink,
+      signInDemoAdmin,
+      sendEmailOtp,
+      verifyEmailOtp,
       signInWithPassword,
       signUpWithPassword,
       signOut,
@@ -235,7 +279,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       loading,
       signInDemoSeller,
-      sendMagicLink,
+      signInDemoAdmin,
+      sendEmailOtp,
+      verifyEmailOtp,
       signInWithPassword,
       signUpWithPassword,
       signOut,

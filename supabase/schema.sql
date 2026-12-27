@@ -384,3 +384,104 @@ create policy "Sellers can delete own images" on storage.objects
     bucket_id = 'business-images'
     and (storage.foldername(name))[1] = (select auth.uid())::text
   );
+
+
+-- ============================================================================
+-- 8. MONETIZATION (FREE FOUNDING WAVE -> RS. 100), LISTING CAPS & ADMIN
+-- ============================================================================
+create table if not exists public.app_settings (
+  id integer primary key default 1 check (id = 1),
+  charging_enabled boolean not null default false,
+  auto_charge_after_limit boolean not null default true,
+  founding_free_limit integer not null default 25 check (founding_free_limit >= 0),
+  listing_fee_pkr integer not null default 100 check (listing_fee_pkr >= 0),
+  max_listings_per_seller integer not null default 3 check (max_listings_per_seller >= 1),
+  payment_provider text not null default 'SadaPay / NayaPay',
+  payment_account_title text not null default 'Set your name in Admin Panel',
+  payment_account_number text not null default '03XX-XXXXXXX',
+  payment_iban text,
+  admin_whatsapp text,
+  updated_at timestamptz not null default now()
+);
+
+insert into public.app_settings (id) values (1) on conflict (id) do nothing;
+
+drop trigger if exists set_app_settings_updated_at on public.app_settings;
+create trigger set_app_settings_updated_at
+  before update on public.app_settings
+  for each row execute procedure private.set_updated_at();
+
+grant select on public.app_settings to anon, authenticated;
+grant update on public.app_settings to authenticated;
+
+alter table public.app_settings enable row level security;
+
+drop policy if exists "Public can read app settings" on public.app_settings;
+create policy "Public can read app settings" on public.app_settings
+  for select to anon, authenticated using (true);
+
+drop policy if exists "Admins can update app settings" on public.app_settings;
+create policy "Admins can update app settings" on public.app_settings
+  for update to authenticated
+  using (private.is_admin())
+  with check (private.is_admin());
+
+alter table public.businesses
+  add column if not exists approval_status text not null default 'approved'
+    check (approval_status in ('approved', 'pending_payment', 'pending_review', 'rejected')),
+  add column if not exists is_founding boolean not null default false,
+  add column if not exists payment_amount_pkr integer not null default 0 check (payment_amount_pkr >= 0),
+  add column if not exists payment_proof_path text,
+  add column if not exists payment_reference text,
+  add column if not exists payment_submitted_at timestamptz,
+  add column if not exists rejection_reason text;
+
+create index if not exists idx_businesses_approval
+  on public.businesses (approval_status, created_at desc);
+
+create index if not exists idx_businesses_founding
+  on public.businesses (is_founding) where is_founding = true;
+
+-- Private storage bucket for payment proofs
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('payment-proofs', 'payment-proofs', false, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Sellers and admins view payment proofs" on storage.objects;
+create policy "Sellers and admins view payment proofs" on storage.objects
+  for select to authenticated
+  using (
+    bucket_id = 'payment-proofs'
+    and ((storage.foldername(name))[1] = (select auth.uid())::text or private.is_admin())
+  );
+
+drop policy if exists "Sellers upload own payment proofs" on storage.objects;
+create policy "Sellers upload own payment proofs" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'payment-proofs'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+drop policy if exists "Sellers update own payment proofs" on storage.objects;
+create policy "Sellers update own payment proofs" on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'payment-proofs'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  )
+  with check (
+    bucket_id = 'payment-proofs'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+drop policy if exists "Sellers or admins delete payment proofs" on storage.objects;
+create policy "Sellers or admins delete payment proofs" on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'payment-proofs'
+    and ((storage.foldername(name))[1] = (select auth.uid())::text or private.is_admin())
+  );

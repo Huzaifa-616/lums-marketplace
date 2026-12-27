@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { Navbar } from './components/layout/Navbar';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
+import { AdminPage } from './pages/AdminPage';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExplorePage } from './pages/ExplorePage';
@@ -32,6 +33,7 @@ export function App() {
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/dashboard/new" element={<ListingBuilderPage />} />
               <Route path="/dashboard/edit/:id" element={<ListingBuilderPage />} />
+              <Route path="/admin" element={<AdminPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </div>

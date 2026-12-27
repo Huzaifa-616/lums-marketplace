@@ -10,6 +10,7 @@ import {
   Pencil,
   Share2,
   Sparkles,
+  Star,
   UtensilsCrossed,
 } from 'lucide-react';
 import { ContactActionBar } from '../components/storefront/ContactActionBar';
@@ -171,6 +172,23 @@ export function StorefrontPage() {
           </div>
         </div>
 
+        {/* Draft / Non-Approved Preview Banner for Owner/Admin */}
+        {business.approval_status !== 'approved' && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+            <span>
+              <strong>Preview Only:</strong> This listing is currently{' '}
+              <span className="font-mono">{business.approval_status.replace('_', ' ')}</span> and
+              is not visible in the public Explore feed yet.
+            </span>
+            <Link
+              to={user?.role === 'admin' ? '/admin' : '/dashboard'}
+              className="font-semibold text-amber-100 underline underline-offset-4"
+            >
+              {user?.role === 'admin' ? 'Review in Admin →' : 'Complete in Dashboard →'}
+            </Link>
+          </div>
+        )}
+
         {/* Storefront Header */}
         <header className="mt-5 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -178,6 +196,17 @@ export function StorefrontPage() {
             <span className="inline-flex items-center rounded-full border border-[#222228] bg-[#111114] px-2.5 py-1 text-xs font-medium text-zinc-300">
               {business.category}
             </span>
+            {business.is_featured && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 font-mono text-[11px] font-medium text-amber-300">
+                <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                Featured
+              </span>
+            )}
+            {business.is_founding && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] text-emerald-300">
+                Founding Seller
+              </span>
+            )}
             {business.owner_verified !== false && (
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300">
                 <BadgeCheck className="h-3.5 w-3.5" />

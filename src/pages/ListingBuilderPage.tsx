@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check, Rocket } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Rocket, Sparkles, Store, Wallet } from 'lucide-react';
 import {
   createInitialBuilderState,
   hydrateBuilderFromBusiness,
@@ -9,11 +9,12 @@ import {
 import { StepIdentity } from '../components/builder/StepIdentity';
 import { StepDetails } from '../components/builder/StepDetails';
 import { StepLogistics } from '../components/builder/StepLogistics';
+import { EmptyState } from '../components/ui/EmptyState';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { dataService } from '../lib/dataService';
 import { normalizeInstagramInput, validatePakistaniWhatsApp } from '../lib/whatsapp';
-import type { BusinessDetails, BusinessInput } from '../types/marketplace';
+import type { BusinessDetails, BusinessInput, FoundingWaveInfo } from '../types/marketplace';
 
 const STEPS = [
   { id: 1, title: 'Identity & Type' },
@@ -31,9 +32,27 @@ export function ListingBuilderPage() {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [form, setForm] = useState<BuilderFormState>(createInitialBuilderState);
+  const [waveInfo, setWaveInfo] = useState<FoundingWaveInfo | null>(null);
+  const [ownedActiveCount, setOwnedActiveCount] = useState(0);
   const [loadingExisting, setLoadingExisting] = useState(isEditMode);
   const [submitting, setSubmitting] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    Promise.all([
+      dataService.getFoundingWaveInfo(),
+      dataService.listBusinessesByOwner(user.id),
+    ]).then(([wave, owned]) => {
+      if (!active) return;
+      setWaveInfo(wave);
+      setOwnedActiveCount(owned.filter((b) => b.approval_status !== 'rejected').length);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   useEffect(() => {
     if (!id) {
@@ -75,6 +94,12 @@ export function ListingBuilderPage() {
   if (!authLoading && !user) {
     return <Navigate to="/auth" replace />;
   }
+
+  const atLimitForNew =
+    !isEditMode &&
+    user?.role !== 'admin' &&
+    waveInfo !== null &&
+    ownedActiveCount >= waveInfo.settings.max_listings_per_seller;
 
   const updateForm = (patch: Partial<BuilderFormState>) => {
     setForm((prev) => ({ ...prev, ...patch }));
@@ -174,11 +199,7 @@ export function ListingBuilderPage() {
 
     const coverUrl = form.cover_image_url.trim() || null;
     const cleanedGallery = Array.from(
-      new Set(
-        [coverUrl, ...form.gallery_urls]
-          .map((u) => (u ?? '').trim())
-          .filter(Boolean),
-      ),
+      new Set([coverUrl, ...form.gallery_urls].map((u) => (u ?? '').trim()).filter(Boolean)),
     );
     const payload: BusinessInput = {
       name: form.name.trim(),
@@ -207,10 +228,21 @@ export function ListingBuilderPage() {
           ? await dataService.updateBusiness(id, payload)
           : await dataService.createBusiness(user, payload);
 
+      if (saved.approval_status === 'pending_payment') {
+        showToast(
+          `Listing saved! Complete the Rs. ${saved.payment_amount_pkr} transfer to publish live.`,
+          'info',
+        );
+        navigate(`/dashboard?pay=${saved.id}`, { replace: true });
+        return;
+      }
+
       showToast(
         isEditMode
           ? `Updated "${saved.name}" successfully!`
-          : `"${saved.name}" is now live on LUMS Marketplace!`,
+          : saved.is_founding
+            ? `"${saved.name}" is now live on LUMS Marketplace (Free Founding Seller)!`
+            : `"${saved.name}" is now live on LUMS Marketplace!`,
       );
       navigate(`/b/${saved.slug}`, { replace: true });
     } catch (err) {
@@ -228,6 +260,30 @@ export function ListingBuilderPage() {
       </div>
     );
   }
+
+  if (atLimitForNew && waveInfo) {
+    return (
+      <main className="mx-auto max-w-2xl px-4 py-14">
+        <EmptyState
+          icon={<Store className="h-5 w-5" />}
+          title={`Listing limit reached (${ownedActiveCount}/${waveInfo.settings.max_listings_per_seller})`}
+          description={`To keep the campus directory spam-free, each @lums.edu.pk account can list up to ${waveInfo.settings.max_listings_per_seller} businesses. Edit or delete an existing shop from your dashboard to add a new one.`}
+          action={
+            <Link
+              to="/dashboard"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-[#09090B] hover:bg-zinc-200"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Go to Dashboard
+            </Link>
+          }
+        />
+      </main>
+    );
+  }
+
+  const willNeedPayment =
+    !isEditMode && user?.role !== 'admin' && Boolean(waveInfo?.requiresPaymentNow);
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-7 sm:px-6 sm:py-10">
@@ -250,6 +306,34 @@ export function ListingBuilderPage() {
           Your form adapts to whether you sell goods, food, or on-demand services.
         </p>
       </div>
+
+      {/* Wave / Fee Callout on New Listing */}
+      {!isEditMode && waveInfo && (
+        <div className="mt-4">
+          {willNeedPayment ? (
+            <div className="flex items-center gap-2.5 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+              <Wallet className="h-4 w-4 shrink-0 text-amber-400" />
+              <span>
+                One-time listing fee:{' '}
+                <strong className="font-mono">Rs. {waveInfo.settings.listing_fee_pkr}</strong> via{' '}
+                {waveInfo.settings.payment_provider}. You’ll upload the transfer screenshot right
+                after Step 3.
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
+              <Sparkles className="h-4 w-4 shrink-0 text-emerald-400" />
+              <span>
+                <strong>Free Founding Wave:</strong> Publish free right now (
+                {waveInfo.freeSlotsRemaining > 0
+                  ? `${waveInfo.freeSlotsRemaining} free slots remaining`
+                  : 'free mode active'}
+                ) — goes live immediately!
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 3-Step Visual Stepper */}
       <nav aria-label="Listing progress" className="mt-6 grid grid-cols-3 gap-2">
@@ -349,13 +433,15 @@ export function ListingBuilderPage() {
               onClick={() => void handlePublish()}
               className="inline-flex items-center gap-2 rounded-xl bg-[#10B981] px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#052E1E] shadow-lg shadow-emerald-500/20 transition-all hover:bg-[#14C98D] disabled:opacity-50"
             >
-              <Rocket className="h-4 w-4" />
+              {willNeedPayment ? <Wallet className="h-4 w-4" /> : <Rocket className="h-4 w-4" />}
               <span>
                 {submitting
                   ? 'Saving...'
                   : isEditMode
                     ? 'Save Changes'
-                    : 'Publish Storefront'}
+                    : willNeedPayment
+                      ? `Save & Pay Rs. ${waveInfo?.settings.listing_fee_pkr ?? 100}`
+                      : 'Publish Storefront Free'}
               </span>
             </button>
           )}

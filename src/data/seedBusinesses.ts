@@ -9,11 +9,30 @@ export const DEMO_SELLER_PROFILE: SellerProfile = {
   created_at: new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString(),
 };
 
+export const DEMO_ADMIN_PROFILE: SellerProfile = {
+  id: 'demo-lums-admin-huzaifa',
+  full_name: 'Huzaifa (Admin)',
+  lums_email: 'admin@lums.edu.pk',
+  is_verified: true,
+  role: 'admin',
+  created_at: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString(),
+};
+
 const hoursAgo = (h: number) => new Date(Date.now() - h * 60 * 60 * 1000).toISOString();
 const daysAgo = (d: number) => new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString();
 
 export function createSeedBusinesses(): Business[] {
-  return [
+  const baseDefaults = {
+    approval_status: 'approved' as const,
+    is_founding: false,
+    payment_amount_pkr: 0,
+    payment_proof_path: null,
+    payment_reference: null,
+    payment_submitted_at: null,
+    rejection_reason: null,
+  };
+
+  const items: Array<Omit<Business, keyof typeof baseDefaults>> = [
     {
       id: 'seed-nocturne-threads',
       owner_id: DEMO_SELLER_PROFILE.id,
@@ -426,4 +445,5 @@ export function createSeedBusinesses(): Business[] {
       updated_at: daysAgo(4),
     },
   ];
+  return items.map((item) => ({ ...baseDefaults, ...item }));
 }

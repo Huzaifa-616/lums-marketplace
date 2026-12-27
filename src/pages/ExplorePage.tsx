@@ -21,6 +21,7 @@ import {
   getSearchableItemsText,
   getServiceDetails,
   type Business,
+  type FoundingWaveInfo,
 } from '../types/marketplace';
 
 type SortOption = 'active' | 'price_asc' | 'popular';
@@ -51,6 +52,7 @@ function isInstantOrSameDay(business: Business): boolean {
 export function ExplorePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [businesses, setBusinesses] = useState<Business[]>([]);
+  const [waveInfo, setWaveInfo] = useState<FoundingWaveInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,8 +71,12 @@ export function ExplorePage() {
     setLoading(true);
     setError(null);
     try {
-      const list = await dataService.listBusinesses();
+      const [list, wave] = await Promise.all([
+        dataService.listBusinesses(),
+        dataService.getFoundingWaveInfo(),
+      ]);
       setBusinesses(list);
+      setWaveInfo(wave);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load marketplace listings.');
     } finally {
@@ -194,15 +200,30 @@ export function ExplorePage() {
               </p>
             </div>
 
-            <div className="hidden md:flex items-center gap-2 text-xs text-zinc-400">
-              <Sparkles className="h-4 w-4 text-emerald-400" />
-              <span>Run a side hustle at LUMS?</span>
-              <Link
-                to="/auth"
-                className="font-semibold text-[#F4F4F5] underline decoration-zinc-600 underline-offset-4 hover:decoration-emerald-400"
-              >
-                Create a free storefront →
-              </Link>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+              {waveInfo && !waveInfo.requiresPaymentNow && waveInfo.freeSlotsRemaining > 0 ? (
+                <Link
+                  to="/auth"
+                  className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-200 transition-colors hover:bg-emerald-500/15"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                  <span>
+                    <strong>Founding Wave:</strong> {waveInfo.freeSlotsRemaining} free seller slots
+                    left →
+                  </span>
+                </Link>
+              ) : (
+                <div className="hidden md:flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-emerald-400" />
+                  <span>Run a side hustle at LUMS?</span>
+                  <Link
+                    to="/auth"
+                    className="font-semibold text-[#F4F4F5] underline decoration-zinc-600 underline-offset-4 hover:decoration-emerald-400"
+                  >
+                    Create a storefront →
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
 
